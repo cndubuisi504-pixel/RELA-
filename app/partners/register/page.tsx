@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { registerAgencyAction } from "@/lib/partners/actions";
+import { registerAgencyAction, registerAgencyDirectAction } from "@/lib/partners/actions";
 import { Field } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
@@ -24,20 +24,67 @@ export default async function RegisterAgencyPage() {
         </p>
 
         {!user ? (
-          <div className="mt-6 rounded-xl border border-[var(--primary-soft)] bg-[var(--primary-soft)]/25 p-4 text-[13.5px]">
-            <p className="font-medium text-ink">You need a Rela account first.</p>
-            <p className="mt-1 text-ink-3">
-              Please sign up or log in with your primary email to anchor your agency ownership.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <Link href="/signup?next=/partners/register" className="btn btn-primary btn-sm">
-                Create Account →
-              </Link>
-              <Link href="/login?next=/partners/register" className="btn btn-ghost btn-sm">
+          <form action={registerAgencyDirectAction} className="mt-6 space-y-4">
+            <Field
+              label="Agency workspace name"
+              name="agency_name"
+              placeholder="e.g. Pixel Crafters Studios"
+              required
+            />
+
+            <Field
+              label="Your full name"
+              name="full_name"
+              placeholder="e.g. Chinedu Obi"
+              required
+            />
+
+            <Field
+              label="Work email"
+              name="email"
+              type="email"
+              placeholder="team@pixelcrafters.ng"
+              required
+            />
+
+            <Field
+              label="Create password"
+              name="password"
+              type="password"
+              placeholder="At least 8 characters"
+              minLength={8}
+              required
+            />
+
+            <Field
+              label="Phone number / WhatsApp"
+              name="phone"
+              type="tel"
+              placeholder="0803 123 4567"
+              hint="For critical low-balance alerts and webhook updates."
+            />
+
+            <Field
+              label="Agency website"
+              name="website"
+              type="url"
+              placeholder="https://pixelcrafters.ng"
+              hint="Optional."
+            />
+
+            <div className="pt-2">
+              <SubmitButton pendingLabel="Creating agency workspace…">
+                Create Agency Workspace →
+              </SubmitButton>
+            </div>
+
+            <p className="text-center text-[12.5px] text-ink-3 pt-1">
+              Already have a Rela account?{" "}
+              <Link href="/login?next=/partners/register" className="font-medium text-ink underline hover:text-[var(--primary)]">
                 Sign in
               </Link>
-            </div>
-          </div>
+            </p>
+          </form>
         ) : (
           <form action={registerAgencyAction} className="mt-6 space-y-4">
             <Field

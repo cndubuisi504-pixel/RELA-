@@ -12,7 +12,7 @@ page.on("response", async (r) => {
 
 await page.goto("http://localhost:3000/login", { waitUntil: "networkidle" });
 await page.getByLabel("Email address").fill("qa.tester@rela.test");
-await page.getByLabel("Password").fill("QaTest12345");
+await page.locator("input[name=\"password\"]").fill("QaTest12345");
 await page.getByRole("button", { name: /^log in$/i }).click();
 await page.waitForTimeout(6000);
 console.log("URL:", page.url());

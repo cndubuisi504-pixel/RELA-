@@ -37,6 +37,18 @@ export async function GET(
     );
   }
 
+  // Tenant isolation & ownership check
+  if (auth.keyId !== "master_env_key") {
+    const matchesAgency = auth.agencyId && receipt.agency_id === auth.agencyId;
+    const matchesKey = auth.keyId && receipt.api_key_id === auth.keyId;
+    if (!matchesAgency && !matchesKey) {
+      return NextResponse.json(
+        { error: { code: "forbidden", message: "You do not have permission to access this receipt." } },
+        { status: 403 }
+      );
+    }
+  }
+
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "rela-ng.vercel.app";
   const proto = req.headers.get("x-forwarded-proto") || "https";
   const origin = process.env.NEXT_PUBLIC_APP_URL || `${proto}://${host}`;

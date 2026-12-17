@@ -14,6 +14,7 @@ const primary: NavItem[] = [
   { href: "/documents", label: "Documents" },
   { href: "/upgrade", label: "Upgrade" },
   { href: "/analytics", label: "Analytics", hint: "Pro" },
+  { href: "/partners/dashboard", label: "Partners Portal", hint: "API" },
   { href: "/support", label: "Support" },
   { href: "/settings", label: "Settings" },
 ];

@@ -7,15 +7,16 @@ export const metadata: Metadata = { title: "Log in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; error?: string; notice?: string }>;
 }) {
   const params = await searchParams;
   const notice =
-    params.reset === "1"
+    params.notice ||
+    (params.reset === "1"
       ? "Password updated. Log in with your new password."
       : params.error === "link"
         ? "That link has expired. Request a new one below."
-        : undefined;
+        : undefined);
 
   return (
     <AuthShell

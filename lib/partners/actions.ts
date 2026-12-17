@@ -193,6 +193,119 @@ export async function registerAgencyAction(formData: FormData): Promise<void> {
 }
 
 /**
+ * Direct all-in-one registration: creates user account (if needed) and agency workspace.
+ */
+export async function registerAgencyDirectAction(formData: FormData): Promise<void> {
+  const authSupabase = await createClient();
+  let {
+    data: { user },
+  } = await authSupabase.auth.getUser();
+
+  const name = String(formData.get("agency_name") || "").trim();
+  const email = String(formData.get("email") || formData.get("agency_email") || "").trim().toLowerCase();
+  const fullName = String(formData.get("full_name") || name).trim();
+  const password = String(formData.get("password") || "").trim();
+  const phone = String(formData.get("phone") || "").trim();
+  const website = String(formData.get("website") || "").trim();
+
+  if (name.length < 2) {
+    throw new Error("Agency name must be at least 2 characters.");
+  }
+  if (!email.includes("@")) {
+    throw new Error("Valid contact email is required.");
+  }
+
+  if (!user) {
+    if (!password || password.length < 8) {
+      throw new Error("Password must be at least 8 characters.");
+    }
+    // Create personal user account
+    const { data: signUpData, error: signUpErr } = await authSupabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName },
+      },
+    });
+
+    if (signUpErr && !signUpErr.message.toLowerCase().includes("already")) {
+      throw new Error(`Failed to create account: ${signUpErr.message}`);
+    }
+
+    // Sign in to establish active session
+    const { data: loginData, error: loginErr } = await authSupabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (loginErr || !loginData.user) {
+      const serviceSupabase = getServiceSupabase();
+      const { data: listData } = await serviceSupabase.auth.admin.listUsers({ page: 1, perPage: 100 });
+      const found = listData?.users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+      if (found) {
+        user = found;
+      } else {
+        throw new Error("Account created. Please log in to complete agency setup.");
+      }
+    } else {
+      user = loginData.user;
+    }
+  }
+
+  if (!user) {
+    throw new Error("User account is required to register an agency workspace.");
+  }
+
+  const baseSlug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const slug = `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`;
+
+  const supabase = getServiceSupabase();
+
+  // Create Agency
+  const { data: agency, error: agencyErr } = await supabase
+    .from("agencies")
+    .insert({
+      name,
+      slug,
+      email,
+      phone: phone || null,
+      website: website || null,
+      status: "active",
+      low_balance_threshold_kobo: 500000,
+    })
+    .select("id")
+    .single();
+
+  if (agencyErr || !agency) {
+    throw new Error(`Failed to create agency: ${agencyErr?.message || "Unknown error"}`);
+  }
+
+  // Add Member as Owner
+  const { error: memberErr } = await supabase.from("agency_members").insert({
+    agency_id: agency.id,
+    user_id: user.id,
+    role: "owner",
+  });
+
+  if (memberErr) {
+    throw new Error(`Failed to register agency ownership: ${memberErr.message}`);
+  }
+
+  // Create initial wallet
+  await supabase.from("wallets").insert({
+    agency_id: agency.id,
+    balance_kobo: 0,
+    currency: "NGN",
+  });
+
+  revalidatePath("/partners");
+  redirect("/partners/dashboard");
+}
+
+/**
  * Retrieves aggregate overview data for the Agency Dashboard.
  */
 export async function getAgencyDashboardData(): Promise<AgencyDashboardStats> {
@@ -620,8 +733,8 @@ export async function fundAgencyWalletAction(amountNaira: number): Promise<{
 }> {
   const { supabase, agency } = await requireAgency();
 
-  if (!amountNaira || amountNaira < 1000) {
-    return { success: false, error: "Minimum wallet funding amount is ₦1,000." };
+  if (!amountNaira || amountNaira < 50) {
+    return { success: false, error: "Minimum wallet funding amount is ₦50." };
   }
 
   const amountKobo = Math.round(amountNaira * 100);
@@ -659,26 +772,87 @@ export async function fundAgencyWalletAction(amountNaira: number): Promise<{
           reference,
         };
       }
+      return {
+        success: false,
+        error: data?.message || "Failed to initialize payment gateway.",
+      };
     } catch (e: any) {
       console.error("Paystack init error", e);
+      return {
+        success: false,
+        error: "An error occurred connecting to the payment gateway.",
+      };
     }
   }
 
-  // Direct sandbox fallback deposit (when testing without live payment gateway keys)
-  const { data: creditRes, error: creditErr } = await supabase.rpc("credit_agency_wallet", {
-    p_agency_id: agency.id,
-    p_amount_kobo: amountKobo,
-    p_reference: reference,
-    p_metadata: { provider: "sandbox_direct", amount_naira: amountNaira },
-  });
+  return {
+    success: false,
+    error: "Payment gateway is not configured. Please contact support to fund your wallet.",
+  };
+}
 
-  if (creditErr) {
-    return { success: false, error: `Deposit failed: ${creditErr.message}` };
+/**
+ * Verifies a wallet deposit reference with Paystack and credits the agency wallet.
+ */
+export async function verifyWalletDeposit(reference: string): Promise<{
+  success: boolean;
+  message?: string;
+  error?: string;
+}> {
+  const { supabase, agency } = await requireAgency();
+  const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
+
+  if (!paystackSecret || paystackSecret.includes("replace_me")) {
+    return { success: false, error: "Payment gateway is not configured." };
   }
 
-  revalidatePath("/partners/wallet");
-  revalidatePath("/partners/dashboard");
-  return { success: true, reference };
+  try {
+    const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      headers: {
+        Authorization: `Bearer ${paystackSecret}`,
+      },
+    });
+
+    const data = await res.json();
+    if (data?.status && data?.data?.status === "success") {
+      const amountKobo = data.data.amount;
+      const metadata = data.data.metadata || {};
+
+      if (metadata.type !== "wallet_deposit") {
+        return { success: false, error: "Transaction is not marked as a wallet deposit." };
+      }
+
+      if (!metadata.agency_id || metadata.agency_id !== agency.id) {
+        return { success: false, error: "Transaction does not match your agency account." };
+      }
+
+      const { error: creditErr } = await supabase.rpc("credit_agency_wallet", {
+        p_agency_id: agency.id,
+        p_amount_kobo: amountKobo,
+        p_reference: reference,
+        p_metadata: {
+          provider: "paystack",
+          channel: data.data.channel,
+          paystack_id: data.data.id,
+        },
+      });
+
+      if (creditErr) {
+        return { success: false, error: creditErr.message };
+      }
+
+      revalidatePath("/partners/wallet");
+      revalidatePath("/partners/dashboard");
+      return {
+        success: true,
+        message: `Successfully deposited ₦${Math.round(amountKobo / 100).toLocaleString()} to agency wallet.`,
+      };
+    }
+
+    return { success: false, error: data?.data?.gateway_response || "Payment verification failed." };
+  } catch (e: any) {
+    return { success: false, error: e?.message || "Failed to verify transaction." };
+  }
 }
 
 /**

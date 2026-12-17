@@ -46,7 +46,7 @@ const ps = (path, body) =>
 /* ---------------------------------------------------------------- setup state */
 const QA_UID = "509a7f5e-1354-4282-ba9b-ccf18d907b01";
 const QA2_UID = await fetch(
-  "https://zglkbrivfkabmlhrllbf.supabase.co/rest/v1/profiles?select=id&full_name=eq.QA%20Two",
+  "https://egnelyiwfyviabicjinu.supabase.co/rest/v1/profiles?select=id&full_name=eq.QA%20Two",
   { headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY } },
 ).then((r) => r.json()).then((a) => a[0]?.id);
 
@@ -72,7 +72,7 @@ page.on("console", (m) => {
 await step("sign in (free plan) and see the pay button", async () => {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill(qaEmail);
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 45000 });
   await page.goto(`${base}/upgrade`, { waitUntil: "networkidle" });

@@ -5,8 +5,12 @@
  */
 import { chromium } from "playwright";
 
-const base = "http://localhost:3000";
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+try {
+  process.loadEnvFile?.(".env.local");
+} catch {}
+
+const base = process.env.QA_BASE_URL || "http://localhost:3000";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const QA_UID = "509a7f5e-1354-4282-ba9b-ccf18d907b01";
 const QA_BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
@@ -26,7 +30,7 @@ const browser = await chromium.launch();
 async function login(p, password = "QaTest12345") {
   await p.goto(`${base}/login`, { waitUntil: "networkidle" });
   await p.getByLabel("Email address").fill("qa.tester@rela.test");
-  await p.getByLabel("Password").fill(password);
+  await p.locator("input[name=\"password\"]").fill(password);
   await p.getByRole("button", { name: /^log in$/i }).click();
   await p.waitForURL(/\/dashboard/, { timeout: 45000 });
 }

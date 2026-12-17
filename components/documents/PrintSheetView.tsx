@@ -86,6 +86,11 @@ export function PrintSheetView({
                 <p className="num text-[12px] leading-snug text-[#6b625c]">
                   {[business.phone, business.email].filter(Boolean).join(" · ")}
                 </p>
+                {business.registration_info && (
+                  <p className="num text-[11px] font-medium leading-snug text-[#6b625c] mt-0.5">
+                    TIN / Reg: {business.registration_info}
+                  </p>
+                )}
               </div>
             </div>
             <div className="shrink-0 text-right">

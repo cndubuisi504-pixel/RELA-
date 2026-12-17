@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import crypto from "node:crypto";
 
 const base = process.env.QA_BASE_URL || "http://localhost:3000";
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 const BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SERVICE) throw new Error("Set SUPABASE_SERVICE_ROLE_KEY to run this QA-account-only suite.");
@@ -47,7 +47,7 @@ try {
   await step("sign in", async () => {
     await page.goto(`${base}/login`, { waitUntil: "networkidle" });
     await page.getByLabel("Email address").fill("qa.tester@rela.test");
-    await page.getByLabel("Password").fill("QaTest12345");
+    await page.locator("input[name=\"password\"]").fill("QaTest12345");
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/\/dashboard/, { timeout: 45000 });
   });

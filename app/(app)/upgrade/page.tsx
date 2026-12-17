@@ -8,9 +8,9 @@ export const metadata = { title: "Upgrade" };
 export default async function UpgradePage({
   searchParams,
 }: {
-  searchParams: Promise<{ paid?: string }>;
+  searchParams: Promise<{ paid?: string; limit?: string }>;
 }) {
-  const { paid } = await searchParams;
+  const { paid, limit } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,6 +41,14 @@ export default async function UpgradePage({
 
   return (
     <div className="space-y-5">
+      {limit === "1" && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-[13.5px] text-ink">
+          <p className="font-semibold text-ink">Monthly document quota reached (5/5)</p>
+          <p className="mt-0.5 text-[12.5px] text-ink-2">
+            You’ve used all 5 free documents for this calendar month. Your quota automatically resets on the 1st of next month, or upgrade to Starter below for unlimited documents at ₦2,500/month.
+          </p>
+        </div>
+      )}
       {paid === "1" && (
         <div className="flex items-center gap-2 rounded-2xl border border-[var(--success-border)] bg-[var(--success-bg)] px-4 py-3 text-[13.5px] font-medium text-[var(--success)]">
           <CheckIcon size={16} strokeWidth={3} />

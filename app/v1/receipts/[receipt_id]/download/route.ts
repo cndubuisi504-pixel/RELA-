@@ -53,16 +53,19 @@ export async function GET(
   } else {
     const auth = await validateApiKey(req);
     if (auth.authenticated) {
-      // If API key is tied to a specific business, ensure it matches
-      if (auth.businessId && receipt.business_id && auth.businessId !== receipt.business_id) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "forbidden",
-            message: "You do not have permission to access this receipt.",
-          },
-          { status: 403 }
-        );
+      if (auth.keyId !== "master_env_key") {
+        const matchesAgency = auth.agencyId && receipt.agency_id === auth.agencyId;
+        const matchesKey = auth.keyId && receipt.api_key_id === auth.keyId;
+        if (!matchesAgency && !matchesKey) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "forbidden",
+              message: "You do not have permission to access this receipt.",
+            },
+            { status: 403 }
+          );
+        }
       }
       isAuthorized = true;
     } else {

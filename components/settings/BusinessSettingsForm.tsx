@@ -13,6 +13,7 @@ export type BusinessDefaults = {
   address: string | null;
   phone: string | null;
   email: string | null;
+  registration_info?: string | null;
   default_mode: string | null;
   default_theme: string | null;
   bank_name: string | null;
@@ -66,6 +67,13 @@ export function BusinessSettingsForm({ business }: { business: BusinessDefaults 
               error={fe.email}
             />
           </div>
+          <Field
+            label="TIN / Tax Identification / CAC (optional)"
+            name="registration_info"
+            defaultValue={business.registration_info ?? ""}
+            placeholder="e.g. 12345678-0001 / RC-123456"
+            hint="Prints on receipts and invoices under Nigeria Tax Act 2025 compliance."
+          />
         </div>
       </section>
 

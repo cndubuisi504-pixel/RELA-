@@ -123,7 +123,7 @@ export async function validateApiKey(request: Request): Promise<ApiKeyValidation
 
   const { data: keyRecord, error } = await supabase
     .from("api_keys")
-    .select("id, name, business_id, agency_id, project_id, environment, status, rate_limit_per_minute, is_test")
+    .select("id, name, business_id, agency_id, project_id, environment, status, rate_limit_per_minute, last_used_at")
     .eq("key_hash", keyHash)
     .single();
 
@@ -158,12 +158,16 @@ export async function validateApiKey(request: Request): Promise<ApiKeyValidation
     };
   }
 
-  // Update last_used_at asynchronously
-  supabase
-    .from("api_keys")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("id", keyRecord.id)
-    .then(() => {}, () => {});
+  // Throttle last_used_at updates to once every 5 minutes to avoid write-lock contention under load
+  const nowMs = Date.now();
+  const lastUsedMs = keyRecord.last_used_at ? new Date(keyRecord.last_used_at).getTime() : 0;
+  if (nowMs - lastUsedMs > 5 * 60 * 1000) {
+    supabase
+      .from("api_keys")
+      .update({ last_used_at: new Date(nowMs).toISOString() })
+      .eq("id", keyRecord.id)
+      .then(() => {}, () => {});
+  }
 
   return {
     authenticated: true,
@@ -173,9 +177,7 @@ export async function validateApiKey(request: Request): Promise<ApiKeyValidation
     agencyId: keyRecord.agency_id ?? null,
     projectId: keyRecord.project_id ?? null,
     isPartnerKey: Boolean(keyRecord.agency_id && keyRecord.project_id),
-    isTest:
-      keyRecord.environment === "sandbox" ||
-      Boolean(keyRecord.is_test || isTestFromPrefix),
+    isTest: keyRecord.environment === "sandbox" || Boolean(isTestFromPrefix),
   };
 }
 

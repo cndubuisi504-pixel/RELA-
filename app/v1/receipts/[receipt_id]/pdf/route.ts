@@ -42,6 +42,16 @@ export async function GET(
   } else {
     const auth = await validateApiKey(req);
     if (auth.authenticated) {
+      if (auth.keyId !== "master_env_key") {
+        const matchesAgency = auth.agencyId && receipt.agency_id === auth.agencyId;
+        const matchesKey = auth.keyId && receipt.api_key_id === auth.keyId;
+        if (!matchesAgency && !matchesKey) {
+          return NextResponse.json(
+            { error: { code: "forbidden", message: "You do not have permission to access this receipt." } },
+            { status: 403 }
+          );
+        }
+      }
       isAuthorized = true;
     }
   }
@@ -64,7 +74,6 @@ export async function GET(
     pdfBuffer = Buffer.from(receipt.pdf_base64, "base64");
   } else {
     try {
-      const isKobo = Number(receipt.total_amount) >= 100000 && Number.isInteger(Number(receipt.total_amount));
       const pdfBytes = await generateReceiptPdf({
         receiptId: receipt.id,
         receiptNumber: receipt.receipt_number,
@@ -93,7 +102,6 @@ export async function GET(
         verificationUrl: receipt.verification_url,
         isTest: receipt.is_test,
         isVoid: receipt.receipt_status === "void",
-        isKobo,
       });
       pdfBuffer = Buffer.from(pdfBytes);
       supabase

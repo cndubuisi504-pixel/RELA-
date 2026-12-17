@@ -21,7 +21,7 @@ await step("login page loads", async () => {
 
 await step("wrong password shows friendly error", async () => {
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("wrong-password");
+  await page.locator("input[name=\"password\"]").fill("wrong-password");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.getByRole("alert").waitFor({ timeout: 10000 });
   console.log("   →", (await page.getByRole("alert").textContent()).trim().slice(0, 80));
@@ -40,7 +40,7 @@ await step("correct password signs in and redirects to setup", async () => {
     return b && !b.disabled;
   });
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await btn.click();
   await page.waitForURL(/\/(setup|dashboard)/, { timeout: 45000, waitUntil: "commit" });
 
@@ -169,7 +169,7 @@ await step("public verification page renders without auth", async () => {
   const p2 = await anon.newPage();
   const res = await p2.goto(link.startsWith("http") ? link : base + link, { waitUntil: "networkidle" });
   if (res.status() !== 200) throw new Error("status " + res.status());
-  await p2.getByText(/verified with rela/i).first().waitFor();
+  await p2.getByText(/issued via rela|verified with rela/i).first().waitFor();
   const body = await p2.locator("main").innerText();
   if (body.includes("internal") || body.includes("password")) throw new Error("leaked internal field");
   await p2.screenshot({ path: "/tmp/f7-public.png", fullPage: true });

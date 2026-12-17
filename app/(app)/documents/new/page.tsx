@@ -1,4 +1,5 @@
 import { asCurrency } from "@/lib/money";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { DocumentEditor } from "@/components/documents/DocumentEditor";
@@ -42,9 +43,11 @@ export default async function NewDocumentPage({
     .maybeSingle();
 
   const isStarter = profile?.plan === "starter" && profile?.subscription_status === "active";
-  if (!isStarter && (usage?.documents_used ?? 0) >= 5) {
+  const usedDocs = usage?.documents_used ?? 0;
+  if (!isStarter && usedDocs >= 5) {
     redirect("/upgrade?limit=1");
   }
+  const remainingDocs = Math.max(0, 5 - usedDocs);
 
   const hasBank = Boolean(
     business.bank_account_number && business.bank_account_number.trim().length >= 8,
@@ -58,6 +61,16 @@ export default async function NewDocumentPage({
 
   return (
     <div className="space-y-3">
+      {!isStarter && usedDocs >= 3 && (
+        <div className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[12.5px] text-ink">
+          <span>
+            ⚡ <strong>{remainingDocs}</strong> of 5 free document{remainingDocs === 1 ? "" : "s"} remaining this month.
+          </span>
+          <Link href="/upgrade" className="font-semibold text-[var(--accent-text)] hover:underline shrink-0">
+            Upgrade to Starter →
+          </Link>
+        </div>
+      )}
       <p className="text-center text-[12px] leading-relaxed text-ink-3" role="note">
         Products can add a delivery fee in Totals · “Add service” adds more rows in Services mode.
       </p>

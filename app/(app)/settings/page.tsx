@@ -19,7 +19,7 @@ export default async function SettingsPage() {
     supabase
       .from("businesses")
       .select(
-        "name, address, phone, email, logo_url, signature_url, bank_name, bank_account_name, bank_account_number, default_mode, default_theme, default_currency, payment_instructions",
+        "name, address, phone, email, registration_info, logo_url, signature_url, bank_name, bank_account_name, bank_account_number, default_mode, default_theme, default_currency, payment_instructions",
       )
       .eq("owner_id", user!.id)
       .maybeSingle(),

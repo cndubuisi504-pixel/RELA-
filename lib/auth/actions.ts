@@ -1,8 +1,8 @@
 "use server";
 
-
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { site } from "@/lib/site";
 import { safeRedirectPath } from "@/lib/auth/redirect";
@@ -50,18 +50,21 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     return { error: "We couldn’t create your account. Check your connection and try again.", values };
   }
 
+  const plan = clean(formData.get("plan")).toLowerCase();
+  const setupUrl = plan === "starter" ? "/setup/business?plan=starter" : "/setup/business";
+
   // If auto-confirm is active but signUp didn't attach session cookies, log in directly.
   if (!data.session) {
     const { data: loginData } = await supabase.auth.signInWithPassword({ email, password });
     if (loginData?.session) {
-      redirect("/setup/business");
+      redirect(setupUrl);
     }
     return {
       notice: `Almost there. We sent a confirmation link to ${email} — open it to finish setting up.`,
     };
   }
 
-  redirect("/setup/business");
+  redirect(setupUrl);
 }
 
 export async function logIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -103,13 +106,27 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
   if (!EMAIL_RE.test(email)) return { error: "Enter the email address on your account." };
 
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${site.url}/auth/callback?next=/reset-password/new`,
+  let origin = process.env.NEXT_PUBLIC_APP_URL || "https://rela-ng.vercel.app";
+  try {
+    const reqHeaders = await headers();
+    const host = reqHeaders.get("x-forwarded-host") || reqHeaders.get("host");
+    if (host) {
+      const proto = reqHeaders.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
+      origin = `${proto}://${host}`;
+    }
+  } catch {}
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/callback?next=/reset-password/new`,
   });
 
-  // Same message whether or not the address exists — no account enumeration.
+  if (error) {
+    console.error("resetPasswordForEmail error:", error);
+    return { error: error.message };
+  }
+
   return {
-    notice: "If that email is on an account, a reset link is on its way. It expires in one hour.",
+    notice: "A reset link has been sent to your email. Please check your inbox and spam folder.",
   };
 }
 

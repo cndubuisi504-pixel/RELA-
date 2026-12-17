@@ -32,6 +32,7 @@ interface CreateReceiptRequestBody {
     address?: string | null;
     phone?: string | null;
     email?: string | null;
+    tin?: string | null;
   };
   items?: ReceiptItemInput[];
   delivery_fee?: number;
@@ -157,16 +158,72 @@ export async function POST(req: NextRequest) {
   const proto = req.headers.get("x-forwarded-proto") || "https";
   const origin = process.env.NEXT_PUBLIC_APP_URL || `${proto}://${host}`;
 
+  // Sanitize helper to prevent script injection and enforce reasonable bounds
+  const sanitizeStr = (val: any, maxLen = 120): string => {
+    if (!val || typeof val !== "string") return "";
+    return val
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+      .replace(/<[^>]+>/g, "")
+      .trim()
+      .slice(0, maxLen);
+  };
+
+  // 4. Validate required customer and items fields
+  if (!body.customer || typeof body.customer !== "object" || !body.customer.name?.trim()) {
+    return NextResponse.json(
+      { error: { code: "missing_fields", message: "Missing required field: customer.name" } },
+      { status: 422 }
+    );
+  }
+
+  const sanitizedCustomerName = sanitizeStr(body.customer.name, 120);
+  if (!sanitizedCustomerName) {
+    return NextResponse.json(
+      { error: { code: "invalid_fields", message: "customer.name cannot be empty or invalid." } },
+      { status: 422 }
+    );
+  }
+
   if (reference) {
-    // Check if receipt already exists with this reference
-    const { data: existing } = await supabase
+    if (reference.length > 100) {
+      return NextResponse.json(
+        { error: { code: "invalid_reference", message: "Reference exceeds maximum length of 100 characters." } },
+        { status: 422 }
+      );
+    }
+
+    // Check if receipt already exists with this reference for this tenant
+    let existingQuery = supabase
       .from("api_receipts")
       .select("*")
-      .eq("payment_reference", reference)
-      .maybeSingle();
+      .eq("payment_reference", reference);
+
+    if (auth.agencyId) {
+      existingQuery = existingQuery.eq("agency_id", auth.agencyId);
+    } else if (auth.keyId && auth.keyId !== "master_env_key") {
+      existingQuery = existingQuery.eq("api_key_id", auth.keyId);
+    }
+
+    const { data: existing } = await existingQuery.maybeSingle();
 
     if (existing) {
-      // Idempotency: return existing receipt immediately
+      // Check for payload conflict: if declared total or customer name differs, return 409 Conflict
+      const reqTotal = body.total !== undefined ? Number(body.total) : (body.total_amount !== undefined ? Number(body.total_amount) : null);
+      const existingTotal = Number(existing.total_amount);
+
+      if (reqTotal !== null && Math.abs(reqTotal - existingTotal) > 0.05) {
+        return NextResponse.json(
+          {
+            error: {
+              code: "idempotency_conflict",
+              message: `A receipt already exists for reference '${reference}' with total amount ₦${existingTotal.toLocaleString()}, but this request specified ₦${reqTotal.toLocaleString()}. Reuse of an existing reference with different payment totals is prohibited.`,
+            },
+          },
+          { status: 409 }
+        );
+      }
+
+      // Idempotency: return existing receipt safely
       const existingPdfUrl = `${origin}/v1/receipts/${existing.id}/pdf?token=${existing.download_token}`;
       return NextResponse.json(
         {
@@ -175,19 +232,13 @@ export async function POST(req: NextRequest) {
           status: existing.receipt_status || "ready",
           verification_url: existing.verification_url,
           pdf_url: existingPdfUrl,
+          pdf_download_url: existingPdfUrl,
           created_at: existing.created_at,
+          idempotent_reissue: true,
         },
         { status: 200 }
       );
     }
-  }
-
-  // 4. Validate required customer and items fields
-  if (!body.customer || typeof body.customer !== "object" || !body.customer.name?.trim()) {
-    return NextResponse.json(
-      { error: { code: "missing_fields", message: "Missing required field: customer.name" } },
-      { status: 422 }
-    );
   }
 
   if (!Array.isArray(body.items) || body.items.length === 0) {
@@ -253,7 +304,7 @@ export async function POST(req: NextRequest) {
         {
           error: {
             code: "invalid_total",
-            message: "total must equal items + delivery - discount",
+            message: "total must equal sum(items) + delivery_fee (or charges) - discount + tax",
           },
         },
         { status: 422 }
@@ -262,26 +313,19 @@ export async function POST(req: NextRequest) {
   }
 
   const finalTotal = declaredTotal !== undefined ? declaredTotal : calculatedTotal;
-  const isKobo = finalTotal >= 100000 && Number.isInteger(finalTotal);
 
   // 6. Generate secure identifiers
   const receiptId = `rec_${crypto.randomBytes(12).toString("hex")}`;
   const downloadToken = crypto.randomBytes(20).toString("hex");
   const publicToken = crypto.randomBytes(16).toString("hex");
 
-  // Determine current date & sequential receipt number: REL-YYYYMMDD-0001
+  // Determine current date & cryptographically unique receipt number: REL-YYYYMMDD-XXXXXX
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
   const purchaseDate = body.payment?.paid_at || body.purchase_date || now.toISOString();
 
-  const dayPrefix = `REL-${dateStr}-%`;
-  const { count } = await supabase
-    .from("api_receipts")
-    .select("id", { count: "exact", head: true })
-    .like("receipt_number", dayPrefix);
-
-  const seq = (count || 0) + 1;
-  const receiptNumber = `REL-${dateStr}-${String(seq).padStart(4, "0")}`;
+  const randomSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
+  const receiptNumber = `REL-${dateStr}-${randomSuffix}`;
 
   const verificationUrl = `${origin}/r/${publicToken}`;
   const pdfUrl = `${origin}/v1/receipts/${receiptId}/pdf?token=${downloadToken}`;
@@ -315,6 +359,7 @@ export async function POST(req: NextRequest) {
         address: body.business?.address?.trim() || null,
         phone: body.business?.phone?.trim() || null,
         email: body.business?.email?.trim() || null,
+        tin: body.business?.tin?.trim() || null,
       },
       customer: {
         name: body.customer.name.trim(),
@@ -335,7 +380,6 @@ export async function POST(req: NextRequest) {
       purchaseDate,
       verificationUrl,
       isTest: auth.isTest,
-      isKobo,
     });
   } catch (pdfErr) {
     console.error("PDF generation failure:", pdfErr);
@@ -347,13 +391,13 @@ export async function POST(req: NextRequest) {
 
   const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
 
-  // 7b. If partner project key on production, execute atomic ₦100 wallet deduction
+  // 7b. If partner project key on production, execute atomic ₦50 wallet deduction
   if (auth.isPartnerKey && !auth.isTest && auth.agencyId) {
     const { data: debitRes, error: debitErr } = await supabase.rpc("debit_agency_wallet_for_receipt", {
       p_agency_id: auth.agencyId,
       p_project_id: auth.projectId,
       p_business_id: auth.businessId,
-      p_amount_kobo: 10000, // ₦100
+      p_amount_kobo: 5000, // ₦50
       p_reference: reference || `REC-${receiptId}`,
       p_idempotency_key: reference
         ? `agency_${auth.agencyId}_ref_${reference}`
@@ -366,11 +410,18 @@ export async function POST(req: NextRequest) {
         errCode === "insufficient_funds" || errCode === "client_spending_limit_exceeded"
           ? 402
           : 400;
+
+      const userMessage =
+        errCode === "insufficient_funds"
+          ? "Your agency prepaid wallet has insufficient balance (₦50 required per live receipt). Please top up your wallet at https://rela-ng.vercel.app/partners/wallet to resume receipt generation."
+          : (debitRes?.message || "Failed to process receipt billing.");
+
       return NextResponse.json(
         {
           error: {
             code: errCode,
-            message: debitRes?.message || "Failed to process receipt billing.",
+            message: userMessage,
+            topup_url: "https://rela-ng.vercel.app/partners/wallet",
             details: debitRes,
           },
         },
@@ -387,13 +438,13 @@ export async function POST(req: NextRequest) {
     project_id: auth.projectId ?? null,
     receipt_number: receiptNumber,
     order_number: reference || null,
-    business_name: businessName,
-    business_address: body.business?.address?.trim() || null,
-    business_phone: body.business?.phone?.trim() || null,
-    business_email: body.business?.email?.trim() || null,
-    customer_name: body.customer.name.trim(),
-    customer_email: body.customer.email?.trim() || null,
-    customer_phone: body.customer.phone?.trim() || null,
+    business_name: sanitizeStr(businessName, 120),
+    business_address: body.business?.address ? sanitizeStr(body.business.address, 200) : null,
+    business_phone: body.business?.phone ? sanitizeStr(body.business.phone, 30) : null,
+    business_email: body.business?.email ? sanitizeStr(body.business.email, 120) : null,
+    customer_name: sanitizedCustomerName,
+    customer_email: body.customer.email ? sanitizeStr(body.customer.email, 120) : null,
+    customer_phone: body.customer.phone ? sanitizeStr(body.customer.phone, 30) : null,
     items: sanitizedItems,
     charges: sanitizedCharges,
     discount,
@@ -414,6 +465,19 @@ export async function POST(req: NextRequest) {
 
   if (insertError) {
     console.error("Database persistence error:", insertError);
+    // Reverse wallet deduction if it was charged
+    if (auth.isPartnerKey && !auth.isTest && auth.agencyId) {
+      try {
+        await supabase.rpc("credit_agency_wallet", {
+          p_agency_id: auth.agencyId,
+          p_amount_kobo: 5000,
+          p_reference: `REVERSAL-${receiptId}`,
+          p_metadata: { reason: "receipt_insert_failed", receipt_id: receiptId },
+        });
+      } catch (revErr) {
+        console.error("Failed to reverse wallet deduction:", revErr);
+      }
+    }
     return NextResponse.json(
       { error: { code: "database_error", message: "Failed to save receipt record." } },
       { status: 500 }
@@ -438,7 +502,7 @@ export async function POST(req: NextRequest) {
       .then(() => {}, () => {});
   }
 
-  // 9. Return exact response format specified
+  // 9. Return exact response format specified (including both pdf_url and pdf_download_url)
   return NextResponse.json(
     {
       id: receiptId,
@@ -446,6 +510,7 @@ export async function POST(req: NextRequest) {
       status: "ready",
       verification_url: verificationUrl,
       pdf_url: pdfUrl,
+      pdf_download_url: pdfUrl,
       created_at: now.toISOString(),
     },
     { status: 201 }

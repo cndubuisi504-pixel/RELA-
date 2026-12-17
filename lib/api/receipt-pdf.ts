@@ -10,6 +10,7 @@ export type ReceiptPdfData = {
     address?: string | null;
     phone?: string | null;
     email?: string | null;
+    tin?: string | null;
   };
   customer: {
     name: string;
@@ -42,13 +43,11 @@ export type ReceiptPdfData = {
   verificationUrl: string;
   isTest?: boolean;
   isVoid?: boolean;
-  isKobo?: boolean;
 };
 
-function formatMoney(amount: number, currency: string, isKobo: boolean = false): string {
+function formatMoney(amount: number, currency: string): string {
   const code = (currency || "NGN").toUpperCase();
-  const numeric = isKobo ? (amount / 100) : amount;
-  const formatted = Number(numeric || 0).toLocaleString("en-US", {
+  const formatted = Number(amount || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -93,8 +92,6 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
   const colorRed = rgb(0.78, 0.12, 0.12);
   const colorRedBg = rgb(0.99, 0.91, 0.91);
   const colorWhite = rgb(1, 1, 1);
-
-  const isKobo = Boolean(data.isKobo);
 
   let cursorY = height - 44;
 
@@ -317,8 +314,20 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
     cursorY -= 12;
   }
 
+  if (data.business.tin) {
+    page.drawText(`TIN / Reg: ${data.business.tin}`, {
+      x: leftX,
+      y: cursorY,
+      size: 9,
+      font: fontRegular,
+      color: colorMuted,
+    });
+    cursorY -= 12;
+  }
+
   // Right Column: Customer
-  let custY = cursorY + (data.business.email ? 49 : (data.business.phone ? 37 : 25));
+  let extraBizOffset = (data.business.email ? 12 : 0) + (data.business.phone ? 12 : 0) + (data.business.tin ? 12 : 0);
+  let custY = cursorY + 25 + extraBizOffset;
 
   page.drawText("ISSUED TO (CUSTOMER)", {
     x: rightX,
@@ -423,7 +432,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
       color: colorInk,
     });
 
-    const upStr = formatMoney(item.unit_price, data.currency, isKobo);
+    const upStr = formatMoney(item.unit_price, data.currency);
     page.drawText(upStr, {
       x: 375,
       y: cursorY,
@@ -432,7 +441,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
       color: colorInk,
     });
 
-    const laStr = formatMoney(lineTotal, data.currency, isKobo);
+    const laStr = formatMoney(lineTotal, data.currency);
     const laWidth = fontBold.widthOfTextAtSize(laStr, 9.5);
     page.drawText(laStr, {
       x: width - 52 - laWidth,
@@ -484,7 +493,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
     font: fontRegular,
     color: colorMuted,
   });
-  const subStr = formatMoney(subtotal, data.currency, isKobo);
+  const subStr = formatMoney(subtotal, data.currency);
   const subWidth = fontRegular.widthOfTextAtSize(subStr, 9);
   page.drawText(subStr, {
     x: breakdownValueRight - subWidth,
@@ -504,7 +513,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
       font: fontRegular,
       color: colorMuted,
     });
-    const dfStr = formatMoney(data.deliveryFee, data.currency, isKobo);
+    const dfStr = formatMoney(data.deliveryFee, data.currency);
     const dfWidth = fontRegular.widthOfTextAtSize(dfStr, 9);
     page.drawText(dfStr, {
       x: breakdownValueRight - dfWidth,
@@ -526,7 +535,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
         font: fontRegular,
         color: colorMuted,
       });
-      const chgStr = formatMoney(charge.amount, data.currency, isKobo);
+      const chgStr = formatMoney(charge.amount, data.currency);
       const chgWidth = fontRegular.widthOfTextAtSize(chgStr, 9);
       page.drawText(chgStr, {
         x: breakdownValueRight - chgWidth,
@@ -548,7 +557,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
       font: fontRegular,
       color: colorMuted,
     });
-    const discStr = `-${formatMoney(data.discount, data.currency, isKobo)}`;
+    const discStr = `-${formatMoney(data.discount, data.currency)}`;
     const discWidth = fontRegular.widthOfTextAtSize(discStr, 9);
     page.drawText(discStr, {
       x: breakdownValueRight - discWidth,
@@ -569,7 +578,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
       font: fontRegular,
       color: colorMuted,
     });
-    const taxStr = formatMoney(data.tax, data.currency, isKobo);
+    const taxStr = formatMoney(data.tax, data.currency);
     const taxWidth = fontRegular.widthOfTextAtSize(taxStr, 9);
     page.drawText(taxStr, {
       x: breakdownValueRight - taxWidth,
@@ -600,7 +609,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
     color: colorWhite,
   });
 
-  const totStr = formatMoney(data.total, data.currency, isKobo);
+  const totStr = formatMoney(data.total, data.currency);
   const totWidth = fontBold.widthOfTextAtSize(totStr, 12);
   page.drawText(totStr, {
     x: breakdownValueRight - totWidth,
@@ -691,7 +700,7 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
 
   const footerCert = data.isTest
     ? "Simulated test transaction generated in test environment. Not an authentic legal proof of payment."
-    : "Certified payment document issued via Rela for approved merchant storefronts.";
+    : "Electronic document record issued via Rela for named merchant. Rela is record software, not a bank or escrow.";
 
   page.drawText(footerCert, {
     x: verX,

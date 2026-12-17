@@ -24,7 +24,19 @@ export async function POST(request: Request) {
     crypto.timingSafeEqual(sigBuf, expBuf);
   if (!ok) return NextResponse.json({ error: "bad signature" }, { status: 401 });
 
-  let event: { event?: string; data?: { reference?: string; metadata?: { user_id?: string } } };
+  let event: {
+    event?: string;
+    data?: {
+      reference?: string;
+      metadata?: {
+        user_id?: string;
+        agency_id?: string;
+        agency_name?: string;
+        type?: string;
+        [key: string]: any;
+      };
+    };
+  };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -36,7 +48,10 @@ export async function POST(request: Request) {
   }
 
   const reference = event.data.reference;
-  const userId = event.data.metadata?.user_id;
+  const metadata = event.data.metadata || {};
+  const userId = metadata.user_id;
+  const agencyId = metadata.agency_id;
+  const isWalletDeposit = metadata.type === "wallet_deposit" || Boolean(agencyId);
 
   // Event ledger: dedupe retries by reference before doing any work.
   const admin = createAdminClient();
@@ -51,6 +66,43 @@ export async function POST(request: Request) {
   if (ledgerErr?.code === "23505") return NextResponse.json({ ok: true, duplicate: true });
 
   try {
+    // 1. Partner Agency Wallet Deposit
+    if (isWalletDeposit && agencyId) {
+      const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyData?.status || verifyData?.data?.status !== "success") {
+        throw new Error(`Paystack verification failed: ${verifyData?.message || "unsuccessful"}`);
+      }
+
+      const amountKobo = verifyData.data.amount;
+      const { error: creditErr } = await admin.rpc("credit_agency_wallet", {
+        p_agency_id: agencyId,
+        p_amount_kobo: amountKobo,
+        p_reference: reference,
+        p_metadata: {
+          provider: "paystack",
+          channel: verifyData.data.channel,
+          paystack_id: verifyData.data.id,
+        },
+      });
+
+      if (creditErr) throw new Error(creditErr.message);
+
+      await admin
+        .from("subscription_events")
+        .update({
+          status: "verified",
+          processed_at: new Date().toISOString(),
+        })
+        .eq("provider", "paystack")
+        .eq("provider_event_id", `charge.success:${reference}`);
+
+      return NextResponse.json({ ok: true, type: "wallet_deposit" });
+    }
+
+    // 2. Rela Business Subscription (Starter ₦2,500/mo)
     if (!userId) throw new Error("missing metadata.user_id");
     const result = await activateStarter({ userId, reference });
     await admin

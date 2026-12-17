@@ -7,7 +7,11 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 
-const base = "http://localhost:3000";
+try {
+  process.loadEnvFile?.(".env.local");
+} catch {}
+
+const base = process.env.QA_BASE_URL || "http://localhost:3000";
 const email = "qa.tester@rela.test";
 const password = "QaTest12345";
 
@@ -28,7 +32,7 @@ async function step(name, fn) {
 const browser = await chromium.launch();
 
 /* watermark + limits only exist on the free plan — pin it before touching the app */
-await fetch("https://zglkbrivfkabmlhrllbf.supabase.co/rest/v1/profiles?id=eq.509a7f5e-1354-4282-ba9b-ccf18d907b01", {
+await fetch("https://egnelyiwfyviabicjinu.supabase.co/rest/v1/profiles?id=eq.509a7f5e-1354-4282-ba9b-ccf18d907b01", {
   method: "PATCH",
   headers: {
     Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -51,7 +55,7 @@ let docId;
 await step("sign in and grab a document id", async () => {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.locator("input[name=\"password\"]").fill(password);
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 45000 });
   await page.goto(`${base}/documents`, { waitUntil: "networkidle" });
@@ -75,7 +79,7 @@ let text;
 await step("print page renders the full A4 sheet", async () => {
   await page.goto(`${base}/documents/${docId}/print`, { waitUntil: "networkidle" });
   text = await page.locator(".print-sheet").innerText();
-  const bizName = await fetch("https://zglkbrivfkabmlhrllbf.supabase.co/rest/v1/businesses?select=name&limit=1&owner_id=eq.509a7f5e-1354-4282-ba9b-ccf18d907b01", {
+  const bizName = await fetch("https://egnelyiwfyviabicjinu.supabase.co/rest/v1/businesses?select=name&limit=1&owner_id=eq.509a7f5e-1354-4282-ba9b-ccf18d907b01", {
         headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY },
       }).then((r) => r.json()).then((a) => a[0]?.name).catch(() => null);
   for (const needle of [bizName ?? "rela", "Verify this"]) {

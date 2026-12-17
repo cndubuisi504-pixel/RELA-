@@ -399,6 +399,10 @@ export default async function DocumentDetail({
           label={meta.label}
           publicUrl={publicUrl}
           printUrl={`/documents/${doc.id}/print`}
+          customerPhone={doc.customer_phone}
+          customerName={doc.customer_name}
+          businessName={business?.name}
+          totalFormatted={formatKobo(doc.total_kobo, currency)}
         />
       </div>
 
@@ -434,7 +438,7 @@ export default async function DocumentDetail({
 
       {/* Hidden print-sheet clone: ShareSheet un-hides this, rasterises it to
           the WhatsApp PDF, and hides it again — no popup window needed. */}
-      <div id="pdf-capture-root" className="hidden" aria-hidden="true">
+      <div id="pdf-capture-root" className="hidden" style={{ display: "none" }} aria-hidden="true">
         <PrintSheetView
           doc={printData.doc}
           items={printData.items}

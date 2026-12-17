@@ -54,7 +54,9 @@ export default async function DocumentsPage({
     .select("documents_used")
     .eq("business_id", business!.id)
     .maybeSingle();
-  const atLimit = !isStarter && (usage?.documents_used ?? 0) >= 5;
+  const usedDocs = usage?.documents_used ?? 0;
+  const atLimit = !isStarter && usedDocs >= 5;
+  const remainingDocs = Math.max(0, 5 - usedDocs);
 
   return (
     <div className="space-y-5">
@@ -66,6 +68,33 @@ export default async function DocumentsPage({
           the PDF or copy its verified link.
         </p>
       </div>
+
+      {!isStarter && usedDocs >= 3 && (
+        <section
+          className={[
+            "flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border p-3.5 text-[13px]",
+            atLimit
+              ? "border-[var(--warning)]/35 bg-[var(--warning-bg)] text-ink"
+              : "border-line bg-surface text-ink",
+          ].join(" ")}
+        >
+          <p className="font-medium">
+            {atLimit ? (
+              <span>⚠️ Monthly limit reached ({usedDocs}/5). Existing documents remain accessible.</span>
+            ) : (
+              <span>
+                ⚡ <strong>{remainingDocs}</strong> of 5 free document{remainingDocs === 1 ? "" : "s"} left this month.
+              </span>
+            )}
+          </p>
+          <Link
+            href="/upgrade"
+            className="font-semibold text-[var(--accent-text)] hover:underline shrink-0"
+          >
+            Upgrade to Starter (unlimited) →
+          </Link>
+        </section>
+      )}
 
       <div className="-mx-5 overflow-x-auto px-5">
         <div role="tablist" aria-label="Filter documents" className="flex w-max gap-1.5">

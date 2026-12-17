@@ -82,7 +82,7 @@ export default async function AgencyProjectsPage() {
                   defaultValue="production"
                   className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-[14px] text-ink"
                 >
-                  <option value="production">Production (₦100/receipt from agency wallet)</option>
+                  <option value="production">Production (₦50/receipt from agency wallet)</option>
                   <option value="sandbox">Sandbox (100% Free testing)</option>
                 </select>
               </div>

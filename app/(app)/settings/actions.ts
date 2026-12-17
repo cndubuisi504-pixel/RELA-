@@ -38,6 +38,7 @@ export async function saveBusinessSettings(
   const phone = clean(formData.get("phone")).replace(/[\s-]/g, "");
   const email = clean(formData.get("email")).toLowerCase();
   const defaultMode = clean(formData.get("default_mode"));
+  const registrationInfo = clean(formData.get("registration_info"));
   const defaultTheme = clean(formData.get("default_theme")) || "classic";
   const defaultCurrency = clean(formData.get("default_currency")) || "NGN";
   const paymentInstructions = clean(formData.get("payment_instructions")).replace(/\r\n?/g, "\n").slice(0, 500);
@@ -71,6 +72,7 @@ export async function saveBusinessSettings(
       address,
       phone: normalizedPhone,
       email: email || null,
+      registration_info: registrationInfo || null,
       default_mode: defaultMode === "service" ? "service" : "product",
       default_theme: ["classic", "bold", "minimal"].includes(defaultTheme) ? defaultTheme : "classic",
       default_currency: ["NGN", "USD", "GBP", "EUR"].includes(defaultCurrency) ? defaultCurrency : "NGN",

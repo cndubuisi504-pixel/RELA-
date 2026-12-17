@@ -6,9 +6,13 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import crypto from "node:crypto";
 
+try {
+  process.loadEnvFile?.(".env.local");
+} catch {}
+
 const base = process.env.QA_BASE_URL || "http://localhost:3000";
 const BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SERVICE) throw new Error("Set SUPABASE_SERVICE_ROLE_KEY to run this QA-account-only suite.");
 const envExample = fs.existsSync(".env.local") ? fs.readFileSync(".env.local", "utf8") : "";
@@ -89,7 +93,7 @@ try {
   await rest(`businesses?id=eq.${BIZ}`, { method: "PATCH", body: { default_currency: "NGN", payment_instructions: null, bank_name: "QA Nigerian Bank", bank_account_number: "0123456789", bank_account_name: "QA Business" } });
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 45000 });
 

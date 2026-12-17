@@ -11,17 +11,12 @@ export const metadata: Metadata = {
 };
 
 const sampleRequest = `{
-  "business": {
-    "name": "Adaeze Fashion",
-    "address": "Ikeja, Lagos",
-    "phone": "08012345678"
-  },
+  "reference": "ORD-1001",
   "customer": {
     "name": "Ada Okafor",
     "email": "ada@example.com",
-    "phone": "2348012345678"
+    "phone": "08012345678"
   },
-  "order_number": "ORD-1001",
   "items": [
     {
       "name": "Ankara Dress",
@@ -32,45 +27,36 @@ const sampleRequest = `{
       "unit_price": 45000
     }
   ],
-  "charges": [
-    {
-      "name": "Delivery to Yaba",
-      "amount": 3000
-    }
-  ],
+  "delivery_fee": 3000,
   "discount": 0,
   "tax": 0,
+  "total": 48000,
   "currency": "NGN",
   "payment_method": "bank_transfer",
-  "payment_reference": "PAY-123456",
-  "payment_status": "paid",
-  "purchase_date": "2026-10-23T14:30:00Z"
-}`;
-
-const sampleResponse = `{
-  "success": true,
-  "receipt": {
-    "id": "rec_a14081a657074f3aee674ff8",
-    "number": "REC-20261023-0001",
-    "status": "paid",
-    "total": 48000,
-    "currency": "NGN",
-    "verification_url": "https://rela-ng.vercel.app/r/249458b6c15fc64e59691ba0b594ec6f",
-    "pdf_download_url": "https://rela-ng.vercel.app/v1/receipts/rec_a14081a657074f3aee674ff8/download?token=1d86078d101ed94f08b7345140bec1f52f024d96"
+  "business": {
+    "name": "Adaeze Fashion",
+    "address": "Ikeja, Lagos",
+    "phone": "08012345678",
+    "tin": "12345678-0001"
   }
 }`;
 
+const sampleResponse = `{
+  "id": "rec_a14081a657074f3aee674ff8",
+  "receipt_number": "REL-20261023-4E8A01",
+  "status": "ready",
+  "verification_url": "https://rela-ng.vercel.app/r/249458b6c15fc64e59691ba0b594ec6f",
+  "pdf_url": "https://rela-ng.vercel.app/v1/receipts/rec_a14081a657074f3aee674ff8/pdf?token=1d86078d101ed94f08b7345140bec1f52f024d96",
+  "pdf_download_url": "https://rela-ng.vercel.app/v1/receipts/rec_a14081a657074f3aee674ff8/pdf?token=1d86078d101ed94f08b7345140bec1f52f024d96",
+  "created_at": "2026-10-23T14:30:00.000Z"
+}`;
+
 const fieldsReference = [
-  { field: "business", type: "object", required: "Required", description: "Storefront business metadata." },
-  { field: "business.name", type: "string", required: "Required", description: "Business trading name displayed on header." },
-  { field: "business.address", type: "string", required: "Optional", description: "Physical store or fulfillment location." },
-  { field: "business.phone", type: "string", required: "Optional", description: "Customer care or WhatsApp support number." },
-  { field: "business.email", type: "string", required: "Optional", description: "Contact email." },
+  { field: "reference", type: "string", required: "Recommended", description: "Storefront order or transaction reference (e.g. ORD-1001). Also accepts alias 'order_number' or 'payment_reference'. Guarantees idempotency." },
   { field: "customer", type: "object", required: "Required", description: "Customer recipient metadata." },
   { field: "customer.name", type: "string", required: "Required", description: "Customer full name." },
   { field: "customer.email", type: "string", required: "Optional", description: "Customer email address." },
-  { field: "customer.phone", type: "string", required: "Optional", description: "Customer phone number." },
-  { field: "order_number", type: "string", required: "Optional", description: "Storefront order or cart reference (e.g. ORD-1001)." },
+  { field: "customer.phone", type: "string", required: "Optional", description: "Customer phone number (e.g. 08012345678)." },
   { field: "items", type: "array", required: "Required", description: "Array of purchased goods or services (min 1 item)." },
   { field: "items[].name", type: "string", required: "Required", description: "Item title or merchandise name." },
   { field: "items[].description", type: "string", required: "Optional", description: "Item description." },
@@ -78,49 +64,55 @@ const fieldsReference = [
   { field: "items[].unit_price", type: "number", required: "Required", description: "Price per unit in standard major units (>= 0)." },
   { field: "items[].size", type: "string", required: "Optional", description: "Merchandise size (e.g. S, M, L, XL, 42)." },
   { field: "items[].colour", type: "string", required: "Optional", description: "Merchandise colour or shade (also accepts `color`)." },
-  { field: "charges", type: "array", required: "Optional", description: "Additional fees (delivery charges, logistics, packaging)." },
-  { field: "charges[].name", type: "string", required: "Required*", description: "Charge label (e.g. 'Delivery to Yaba')." },
-  { field: "charges[].amount", type: "number", required: "Required*", description: "Charge amount in major currency units (>= 0)." },
+  { field: "delivery_fee", type: "number", required: "Optional", description: "Delivery fee in major currency units. Also accepts alias 'charges: [{ name, amount }]'." },
   { field: "discount", type: "number", required: "Optional", description: "Total discount applied to the purchase (>= 0, default 0)." },
   { field: "tax", type: "number", required: "Optional", description: "Applicable sales tax or VAT (>= 0, default 0)." },
+  { field: "total", type: "number", required: "Optional", description: "Total amount. Checked against sum(items) + delivery - discount + tax. Also accepts alias 'total_amount'." },
   { field: "currency", type: "string", required: "Optional", description: "Currency code (default 'NGN'). Supports NGN, USD, GBP, EUR." },
-  { field: "total_amount", type: "number", required: "Optional", description: "Total amount. Checked against sum(items) + charges - discount + tax." },
-  { field: "payment_method", type: "string", required: "Optional", description: "e.g. 'bank_transfer', 'card', 'pos', 'cash'." },
-  { field: "payment_reference", type: "string", required: "Optional", description: "Paystack/bank transaction reference (e.g. PAY-123456)." },
-  { field: "payment_status", type: "string", required: "Optional", description: "Payment status, defaults to 'paid'." },
-  { field: "purchase_date", type: "string (ISO)", required: "Optional", description: "Order completion timestamp (e.g. '2026-10-23T14:30:00Z')." },
+  { field: "payment_method", type: "string", required: "Optional", description: "e.g. 'Paystack', 'bank_transfer', 'card', 'pos', 'cash'." },
+  { field: "business", type: "object", required: "Optional", description: "Storefront business metadata. For Partner keys, defaults to client store profile." },
+  { field: "business.name", type: "string", required: "Optional", description: "Business trading name displayed on header." },
+  { field: "business.address", type: "string", required: "Optional", description: "Physical store or fulfillment location." },
+  { field: "business.phone", type: "string", required: "Optional", description: "Customer care or WhatsApp support number." },
+  { field: "business.email", type: "string", required: "Optional", description: "Contact email." },
+  { field: "business.tin", type: "string", required: "Optional", description: "Taxpayer Identification Number (TIN) or CAC registration." },
 ];
 
 const errorResponses = [
   {
     code: "401 Unauthorized",
     reason: "Invalid API key or missing authorization header.",
-    example: `{ "success": false, "error": "unauthorized", "message": "Missing API key. Provide Authorization: Bearer <API_KEY> header." }`,
+    example: `{ "error": { "code": "unauthorized", "message": "Missing API key. Provide Authorization: Bearer <API_KEY> header." } }`,
   },
   {
-    code: "403 Forbidden",
-    reason: "API key does not have permission to access the requested resource.",
-    example: `{ "success": false, "error": "forbidden", "message": "You do not have permission to access this receipt." }`,
+    code: "402 Payment Required",
+    reason: "Agency prepaid wallet has insufficient balance (< ₦50 per live receipt).",
+    example: `{ "error": { "code": "insufficient_funds", "message": "Your agency prepaid wallet has insufficient balance (₦50 required per live receipt). Please top up your wallet at https://rela-ng.vercel.app/partners/wallet to resume receipt generation.", "topup_url": "https://rela-ng.vercel.app/partners/wallet" } }`,
   },
   {
     code: "404 Not Found",
-    reason: "Receipt ID does not exist.",
-    example: `{ "success": false, "error": "not_found", "message": "Receipt rec_123456 not found." }`,
+    reason: "Receipt ID or query reference does not exist.",
+    example: `{ "error": { "code": "not_found", "message": "Receipt with reference 'ORD-1001' not found." } }`,
+  },
+  {
+    code: "409 Conflict",
+    reason: "Idempotency conflict: reference already exists with different details.",
+    example: `{ "error": { "code": "idempotency_conflict", "message": "A receipt already exists for reference 'ORD-1001' with a different amount or customer." } }`,
   },
   {
     code: "422 Unprocessable Entity",
     reason: "Missing required fields or invalid amounts (negative values, mismatch).",
-    example: `{ "success": false, "error": "missing_fields", "message": "Missing required field(s): customer.name", "fields": ["customer.name"] }`,
+    example: `{ "error": { "code": "missing_fields", "message": "Missing required field: customer.name" } }`,
   },
   {
     code: "429 Too Many Requests",
     reason: "Rate limit exceeded for the API key (default 120 req/min).",
-    example: `{ "success": false, "error": "rate_limit_exceeded", "message": "Rate limit exceeded. Please wait before retrying.", "retry_after": 60 }`,
+    example: `{ "error": { "code": "rate_limit_exceeded", "message": "Rate limit exceeded. Please wait before retrying." } }`,
   },
   {
     code: "500 Internal Error",
     reason: "PDF rendering or persistence failure.",
-    example: `{ "success": false, "error": "pdf_generation_failed", "message": "Failed to generate receipt PDF." }`,
+    example: `{ "error": { "code": "pdf_generation_failed", "message": "Failed to generate receipt PDF." } }`,
   },
 ];
 
@@ -259,6 +251,21 @@ export default function ApiDocsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Backward Compatibility & Aliases Callout */}
+          <div className="mt-4 rounded-xl border border-line bg-surface-2 p-4 text-[13px] text-ink-2 space-y-2">
+            <p className="font-semibold text-ink">Supported Aliases &amp; Backward Compatibility</p>
+            <p className="text-[12.5px] leading-relaxed">
+              To prevent breaking existing integrations, the API accepts both canonical fields and legacy payload aliases:
+            </p>
+            <ul className="list-inside list-disc text-[12.5px] space-y-1">
+              <li><code className="font-mono text-ink">order_number</code> / <code className="font-mono text-ink">payment_reference</code> → Automatically maps to canonical <code className="font-mono text-ink">reference</code>.</li>
+              <li><code className="font-mono text-ink">charges: [{`{ name, amount }`}]</code> → Automatically maps to canonical <code className="font-mono text-ink">delivery_fee</code>.</li>
+              <li><code className="font-mono text-ink">total_amount</code> → Automatically maps to canonical <code className="font-mono text-ink">total</code>.</li>
+              <li><code className="font-mono text-ink">items[].color</code> → Automatically maps to canonical <code className="font-mono text-ink">items[].colour</code>.</li>
+              <li><code className="font-mono text-ink">pdf_download_url</code> &amp; <code className="font-mono text-ink">pdf_url</code> → Both capability URLs are returned in every response.</li>
+            </ul>
           </div>
         </section>
 

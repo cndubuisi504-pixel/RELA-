@@ -25,16 +25,49 @@ export async function POST(
   }
 
   const supabase = getServiceSupabase();
-  const { data: receipt, error } = await supabase
+  let receipt: any = null;
+
+  const { data: byId } = await supabase
     .from("api_receipts")
     .select("*")
     .eq("id", receipt_id)
-    .single();
+    .maybeSingle();
 
-  if (error || !receipt) {
+  if (byId) {
+    receipt = byId;
+  } else {
+    const { data: byNum } = await supabase
+      .from("api_receipts")
+      .select("*")
+      .eq("receipt_number", receipt_id)
+      .maybeSingle();
+    receipt = byNum;
+  }
+
+  if (!receipt) {
     return NextResponse.json(
       { error: { code: "not_found", message: `Receipt ${receipt_id} not found.` } },
       { status: 404 }
+    );
+  }
+
+  // Tenant isolation & ownership authorization
+  if (auth.keyId !== "master_env_key") {
+    const matchesAgency = auth.agencyId && receipt.agency_id === auth.agencyId;
+    const matchesKey = auth.keyId && receipt.api_key_id === auth.keyId;
+    if (!matchesAgency && !matchesKey) {
+      return NextResponse.json(
+        { error: { code: "forbidden", message: "You do not have permission to void this receipt." } },
+        { status: 403 }
+      );
+    }
+  }
+
+  // Sandbox keys cannot void live production receipts
+  if (auth.isTest && !receipt.is_test) {
+    return NextResponse.json(
+      { error: { code: "forbidden", message: "Sandbox API keys cannot void live production receipts." } },
+      { status: 403 }
     );
   }
 
@@ -43,7 +76,6 @@ export async function POST(
   // Regenerate PDF with void status
   let newPdfBase64: string | null = null;
   try {
-    const isKobo = Number(receipt.total_amount) >= 100000 && Number.isInteger(Number(receipt.total_amount));
     const pdfBytes = await generateReceiptPdf({
       receiptId: receipt.id,
       receiptNumber: receipt.receipt_number,
@@ -72,7 +104,6 @@ export async function POST(
       verificationUrl: receipt.verification_url,
       isTest: receipt.is_test,
       isVoid: true,
-      isKobo,
     });
     newPdfBase64 = Buffer.from(pdfBytes).toString("base64");
   } catch (e) {
@@ -83,10 +114,19 @@ export async function POST(
     .from("api_receipts")
     .update({
       receipt_status: "void",
-      voided_at: now,
+      payment_status: "void",
+      updated_at: now,
       ...(newPdfBase64 ? { pdf_base64: newPdfBase64 } : {}),
     })
-    .eq("id", receipt_id);
+    .eq("id", receipt.id);
+
+  if (receipt.document_id) {
+    await supabase
+      .from("documents")
+      .update({ status: "void", updated_at: now })
+      .eq("id", receipt.document_id)
+      .then(() => {}, () => {});
+  }
 
   if (updateError) {
     return NextResponse.json(

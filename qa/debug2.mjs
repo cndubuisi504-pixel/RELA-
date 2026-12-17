@@ -11,7 +11,7 @@ await page.goto("http://localhost:3000/login", { waitUntil: "networkidle" });
 
 // attempt 1: wrong
 await page.getByLabel("Email address").fill("qa.tester@rela.test");
-await page.getByLabel("Password").fill("nope-nope-nope");
+await page.locator("input[name=\"password\"]").fill("nope-nope-nope");
 await page.getByRole("button", { name: /^log in$/i }).click();
 await page.waitForTimeout(4000);
 console.log("after wrong → url:", page.url(), "| alert:", await page.locator('[role="alert"]').first().textContent().catch(() => "none"));
@@ -19,7 +19,7 @@ console.log("email field now:", await page.getByLabel("Email address").inputValu
 
 // attempt 2: correct
 await page.getByLabel("Email address").fill("qa.tester@rela.test");
-await page.getByLabel("Password").fill("QaTest12345");
+await page.locator("input[name=\"password\"]").fill("QaTest12345");
 await page.getByRole("button", { name: /^log in$/i }).click();
 await page.waitForTimeout(7000);
 console.log("after correct → url:", page.url());

@@ -10,11 +10,15 @@
 import { chromium } from "playwright";
 import crypto from "node:crypto";
 
-const base = "http://localhost:3000";
+try {
+  process.loadEnvFile?.(".env.local");
+} catch {}
+
+const base = process.env.QA_BASE_URL || "http://localhost:3000";
 const QA_UID = "509a7f5e-1354-4282-ba9b-ccf18d907b01";
 const QA_BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 
 const rest = async (path, init = {}) => {
   const res = await fetch(`${SUPA}/rest/v1/${path}`, {
@@ -45,7 +49,7 @@ const check = (name, ok, detail = "") => {
 const signIn = async (page, email) => {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/(dashboard|upgrade)/, { timeout: 45000 });
   if (page.url().includes("/upgrade")) throw new Error(`${email} hit the free limit — run did not start clean`);

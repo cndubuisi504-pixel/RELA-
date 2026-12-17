@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatKobo } from "@/lib/money";
 import { CheckIcon, ShieldCheckIcon } from "@/components/ui/icons";
 
@@ -76,9 +77,11 @@ export function DocumentVisual() {
         <div className="mt-6 flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
             <ShieldCheckIcon size={14} className="text-[var(--success)]" />
-            Verified with rela.
+            Issued via rela.
           </span>
-          <span className="num truncate text-[11px] text-ink-3">rela.ng/r/7k2m4x</span>
+          <Link href="/r/7k2m4x" target="_blank" className="num truncate text-[11.5px] font-medium text-[var(--accent-text)] hover:underline">
+            Preview Live Receipt ↗
+          </Link>
         </div>
       </div>
 

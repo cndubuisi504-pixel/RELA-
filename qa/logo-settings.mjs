@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 
 process.loadEnvFile(".env.local");
 const base = process.env.QA_BASE_URL || "https://rela-ng.vercel.app";
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const QA_UID = "509a7f5e-1354-4282-ba9b-ccf18d907b01";
 const QA_BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
@@ -52,7 +52,7 @@ try {
   const page = await browser.newPage();
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30000 });
 

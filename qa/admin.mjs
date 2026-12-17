@@ -30,7 +30,7 @@ page.on("console", (m) => {
 async function signIn() {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/(dashboard|setup)/, { timeout: 45000 });
 }

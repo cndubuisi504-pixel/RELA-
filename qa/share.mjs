@@ -10,14 +10,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const base = "http://localhost:3000";
+try {
+  process.loadEnvFile?.(".env.local");
+} catch {}
+
+const base = process.env.QA_BASE_URL || "http://localhost:3000";
 const QA_BIZ = "224a87f0-5294-4ae1-bd81-86da8ed685ba";
-const SUPA = "https://zglkbrivfkabmlhrllbf.supabase.co";
+const SUPA = "https://egnelyiwfyviabicjinu.supabase.co";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const rest = (p2, init = {}) =>
   fetch(`${SUPA}/rest/v1/${p2}`, {
     ...init,
-    headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE, Prefer: "return=minimal", ...init.headers },
+    body: typeof init.body === "object" ? JSON.stringify(init.body) : init.body,
+    headers: {
+      Authorization: `Bearer ${SERVICE}`,
+      apikey: SERVICE,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+      ...init.headers,
+    },
   });
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -37,12 +48,13 @@ page.on("console", (m) => {
 /* ------------------------------------------------ sign in, clean slate */
 await page.goto(`${base}/login`, { waitUntil: "networkidle" });
 await page.getByLabel("Email address").fill("qa.tester@rela.test");
-await page.getByLabel("Password").fill("QaTest12345");
+await page.locator("input[name=\"password\"]").fill("QaTest12345");
 await page.getByRole("button", { name: /^log in$/i }).click();
 await page.waitForURL(/\/dashboard/, { timeout: 45000 });
 
 await rest(`documents?business_id=eq.${QA_BIZ}`, { method: "DELETE" });
 await rest(`document_usage?business_id=eq.${QA_BIZ}`, { method: "DELETE" });
+await rest(`businesses?id=eq.${QA_BIZ}`, { method: "PATCH", body: { default_currency: "NGN" } });
 
 /* ------------------------------------------------ 1. unpaid work = INVOICE */
 await page.goto(`${base}/documents/new?type=invoice`, { waitUntil: "networkidle" });

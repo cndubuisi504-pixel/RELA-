@@ -14,7 +14,8 @@ const ctx = await browser.newContext({
   hasTouch: true,
 });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
-const page = await ctx.newPage();
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message));
 page.on("console", (m) => {
@@ -39,7 +40,7 @@ async function step(name, fn) {
 await step("sign in", async () => {
   await page.goto(base + "/login", { waitUntil: "networkidle" });
   await page.getByLabel("Email address").fill("qa.tester@rela.test");
-  await page.getByLabel("Password").fill("QaTest12345");
+  await page.locator("input[name=\"password\"]").fill("QaTest12345");
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 45000, waitUntil: "commit" });
 });
@@ -163,18 +164,19 @@ await step("quotation is marked converted", async () => {
 
 await step("converted receipt verifies anonymously", async () => {
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx2.grantPermissions(["clipboard-read", "clipboard-write"]);
   const anon = await ctx2.newPage();
   await page.goto(seen.receiptUrl2, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /share receipt/i }).click();
   const sheet = page.getByRole("dialog", { name: /share receipt/i });
   await sheet.getByText("Copy public link").click();
   await page.waitForTimeout(600);
-  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const link = await page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
   if (!/^https?:\/\/.*\/r\//.test(link)) throw new Error("clipboard has no /r/ link: " + link);
   await sheet.getByRole("button", { name: /close/i }).click();
   await anon.goto(link.startsWith("http") ? link : base + link, { waitUntil: "networkidle" });
   const body = await anon.locator("body").innerText();
-  if (!/Verified with rela/i.test(body)) throw new Error("no verification badge");
+  if (!/Issued via Rela|Verified/i.test(body)) throw new Error("no verification badge");
   if (!/450,000/.test(body)) throw new Error("total missing for anonymous viewer");
   if (body.includes("qa.tester")) throw new Error("internal data leaked");
   await ctx2.close();
